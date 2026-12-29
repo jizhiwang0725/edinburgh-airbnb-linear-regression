@@ -1,0 +1,153 @@
+# ==============================================================================
+# Data Sources
+# ==============================================================================
+
+data:
+  raw_listings: "data/raw/listings.csv.gz"
+  geolocation: "data/raw/neighbourhoods.geojson"
+  snapshot_date: "2026-9-19"
+
+# ==============================================================================
+# Column Schema (Total: 90 columns = 54 required + 36 optional)
+# ==============================================================================
+columns:
+  # ----------------------------------------------------------------------------
+  # Required Columns (Missing -> Error)
+  # ----------------------------------------------------------------------------
+  required:
+    # 1. Primary Key (1)
+    id: "id"
+
+    # 2. Target (1)
+    target: "price"
+
+    # 3. Numerical - Continuous & Geo (12)
+    numeric_continuous:
+      geo:
+        - latitude
+        - longitude
+      review_scores:
+        - review_scores_rating
+        - review_scores_accuracy
+        - review_scores_cleanliness
+        - review_scores_checkin
+        - review_scores_communication
+        - review_scores_location
+        - review_scores_value
+      derived_rates:
+        - minimum_nights_avg_ntm
+        - maximum_nights_avg_ntm
+        - reviews_per_month
+
+    # 4. Numerical - Discrete / Count (28)
+    numeric_discrete:
+      capacity:
+        - accommodates
+        - bedrooms
+        - beds
+      host_tenure:
+        - hosts_time_as_user_years
+        - hosts_time_as_user_months
+        - hosts_time_as_host_years
+        - hosts_time_as_host_months
+      host_listings:
+        - host_listings_count
+        - calculated_host_listings_count
+        - calculated_host_listings_count_entire_homes
+        - calculated_host_listings_count_private_rooms
+        - calculated_host_listings_count_shared_rooms
+      nights_limits:
+        - minimum_nights
+        - maximum_nights
+        - minimum_minimum_nights
+        - maximum_minimum_nights
+        - minimum_maximum_nights
+        - maximum_maximum_nights
+      availability_occupancy:
+        - availability_30
+        - availability_60
+        - availability_90
+        - availability_365
+        - availability_eoy
+        - estimated_occupancy_l365d
+      review_counts:
+        - number_of_reviews
+        - number_of_reviews_ltm
+        - number_of_reviews_l30d
+        - number_of_reviews_ly
+
+    # 5. Categorical (4)
+    categorical:
+      - room_type
+      - property_type
+      - neighbourhood_cleansed
+      - host_location
+
+    # 6. Boolean / Binary (5)
+    boolean:
+      - host_is_superhost
+      - host_has_profile_pic
+      - host_identity_verified
+      - has_availability
+      - source # NaN vs "previous scrape" -> 二值标志
+
+    # 7. Semi-Structured / Parseable Text (3)
+    semi_structured_text:
+      - bathrooms_text
+      - amenities
+      - license
+
+  # ----------------------------------------------------------------------------
+  # Optional Columns (Missing -> Warning)
+  # ----------------------------------------------------------------------------
+  optional:
+    # 8. Target Leakage - MUST exclude from X (4)
+    leakage:
+      - price_quote_price_per_night
+      - price_quote_total_price
+      - price_quote_raw
+      - estimated_revenue_l365d
+
+    # 9. Datetime (4)
+    datetime:
+      - first_review
+      - last_review
+      - price_quote_checkin_date
+      - price_quote_checkout_date
+
+    # 10. Free Text (3)
+    free_text:
+      - name
+      - description
+      - host_about
+
+    # 11. Irrelevant / Drop (25)
+    drop:
+      all_null: # 14
+        - neighborhood_overview
+        - host_since
+        - host_response_time
+        - host_response_rate
+        - host_acceptance_rate
+        - host_thumbnail_url
+        - host_neighbourhood
+        - host_total_listings_count
+        - host_verifications
+        - neighbourhood
+        - neighbourhood_group_cleansed
+        - bathrooms
+        - calendar_updated
+        - instant_bookable
+      constant: # 3
+        - scrape_id
+        - last_scraped
+        - calendar_last_scraped
+      identifiers_and_urls: # 8
+        - host_id
+        - listing_url
+        - picture_url
+        - host_url
+        - host_profile_id
+        - host_profile_url
+        - host_name
+        - host_picture_url
