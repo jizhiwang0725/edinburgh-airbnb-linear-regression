@@ -8,12 +8,19 @@ Data checks are split across pipeline stages so each stage has one clear job.
 
 ### 1. Gate 1 — Raw Ingestion (`L1: Schema`)
 
-- **`configs/config.yaml` is our fixed input contract.** It lists all feature groups in the current snapshot and defines what we expect from incoming raw data.
-- **Make changes visible, not brittle.** When a new snapshot arrives, Gate 1 shows what columns were added or removed:
-  - Extra columns (e.g., `weather`) may not be useful -> **warn**, don't stop.
-  - Missing non-critical columns (e.g., `description`) may not hurt the model -> **warn**, don't stop.
-  - Missing critical columns (e.g., target, key features) or wrong base types -> **fail fast**.
-- **Structure only, not values.** L1 checks table shape, column names, duplicates, and basic types. It does **not** check whether the values inside a column are valid.
+- **`configs/config.yaml` is our fixed input contract.** It groups columns into `required` and `optional` to define what we expect from incoming raw data.
+- **Structure only, not values.** L1 checks table structure, column names, primary key, and basic numeric types. It does **not** judge whether cell values are valid.
+- **Implemented checks (`src/airbnb_ols/data_io.py` -> `validate_config_schema`):**
+  - **Errors (fail fast):**
+    - Duplicate column names in `config.yaml` or the DataFrame.
+    - Missing `required` columns (e.g., `id`, `price`, core features).
+    - Null or duplicate values in the primary key (`id`).
+    - Non-numeric base dtypes in `numeric_continuous` or `numeric_discrete`.
+  - **Warnings (report drift, don't stop):**
+    - Missing `optional` columns (e.g., `description`).
+    - Extra columns not listed in `config.yaml` (e.g., `weather`).
+    - Drift in dropped columns (`drop.all_null` is no longer 100% null, or `drop.constant` is no longer constant).
+  - Returns `{"passed": True, "warnings": [...]}` and emits one grouped warning summary if any drift is found.
 
 ### 2. Cleaning & Parsing
 
