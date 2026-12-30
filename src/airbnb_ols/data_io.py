@@ -1,5 +1,6 @@
 import pandas as pd 
 from collections import Counter
+import warnings
 
 def load_raw_listings(path) -> pd.DataFrame:
     df = pd.read_csv(path)
@@ -66,56 +67,104 @@ def _flatten_columns(node) -> list[str]:
     raise TypeError(f"Unsupported type in config: {type(node)}")
 
 
-def validate_config_schema(df, cfg) -> bool:
-    yaml_cols = _flatten_columns(cfg["columns"])
-    errors = []
-    duplication = [col for col, cnt in Counter(yaml_cols).items() if cnt > 1]
-    for d in duplication:
-        errors.append(f"Duplication: {d}")
+def validate_config_schema(df: pd.DataFrame, cfg: dict) -> dict:
+    required_cfg = cfg["columns"]["required"]
+    optional_cfg = cfg["columns"]["optional"]
 
-    missing_in_cfg = set(df.columns) - set(yaml_cols)
-    for m in missing_in_cfg:
-        errors.append(f"Missing feature: {m}")
+    required_cols = _flatten_columns(required_cfg)
+    optional_cols = _flatten_columns(optional_cfg)
+    all_cfg_cols = required_cols + optional_cols
 
-    extra_in_cfg = set(yaml_cols) - set(df.columns)
-    for e in extra_in_cfg:
-        errors.append(f"Extra feature: {e}")
+    errors: list[str] = []
+    warnings_list: list[str] = []
 
-    if errors: raise ValueError("Error: Missing/Duplicate/Extra features \n" + "\n".join(errors))
+    # 1. Check for duplicated columns (Error)
+    cfg_dups = sorted(col for col, cnt in Counter(all_cfg_cols).items() if cnt > 1)
+    if cfg_dups:
+        errors.append(
+            f"Duplicate columns in config ({len(cfg_dups)}): {cfg_dups}"
+        )
 
-    # Drop all null 
-    for col in cfg["columns"]["drop"]["all_null"]:
-        if not(df[col].isna().all()):
-            errors.append(f"Column {col} is not 100% null")
+    df_dups = sorted(col for col, cnt in Counter(df.columns).items() if cnt > 1)
+    if df_dups:
+        errors.append(
+            f"Duplicate columns in DataFrame ({len(df_dups)}): {df_dups}"
+        )
 
-    # Constant 
-    for col in cfg["columns"]["drop"]["constant"]:
-        if df[col].nunique() != 1:
-            errors.append(f"Column {col} is not a constant")
+    # 2. Check column presence & drift (Required -> Error, Optional/Extra -> Warning)
+    df_cols = set(df.columns)
 
-    # Numeric continuous & discrete
-    continuous = _flatten_columns(cfg["columns"]["numeric_continuous"])
-    discrete = _flatten_columns(cfg["columns"]["numeric_discrete"])
+    missing_required = sorted(set(required_cols) - df_cols)
+    if missing_required:
+        errors.append(
+            f"Missing required columns ({len(missing_required)}): {missing_required}"
+        )
 
-    for col in continuous:
-        if not(pd.api.types.is_numeric_dtype(df[col])):
-            errors.append(f"Column {col} is not numeric continuous")
+    missing_optional = sorted(set(optional_cols) - df_cols)
+    if missing_optional:
+        warnings_list.append(
+            f"Missing optional columns ({len(missing_optional)}): {missing_optional}"
+        )
 
-    for col in discrete:
-        if not(pd.api.types.is_numeric_dtype(df[col])):
-            errors.append(f"Column {col} is not numeric discrete")
-
-    # Boolean 
-    for col in cfg["columns"]["boolean"]:
-        if df[col].nunique() > 2:
-            errors.append(f"Column {col} is not boolean")
+    extra_in_df = sorted(df_cols - set(all_cfg_cols))
+    if extra_in_df:
+        warnings_list.append(
+            f"Extra columns not in config ({len(extra_in_df)}): {extra_in_df}"
+        )
 
     if errors:
-        raise ValueError("Config schema validation failed: \n" + "\n".join(errors))
+        raise ValueError("L1 schema validation failed:\n" + "\n".join(errors))
 
-    print("Schema validation passed! All columns matched")
+    # 3. Check primary key & numeric base dtypes (Error)
+    id_col = required_cfg["id"]
+    if df[id_col].isna().any():
+        errors.append(f"Primary key column '{id_col}' contains null values")
+    if not df[id_col].is_unique:
+        errors.append(f"Primary key column '{id_col}' contains duplicate values")
 
-    return True 
+    continuous = _flatten_columns(required_cfg["numeric_continuous"])
+    discrete = _flatten_columns(required_cfg["numeric_discrete"])
+
+    for col in continuous + discrete:
+        if not pd.api.types.is_numeric_dtype(df[col]):
+            errors.append(f"Column '{col}' is not numeric (got {df[col].dtype})")
+
+    if errors:
+        raise ValueError("L1 schema validation failed:\n" + "\n".join(errors))
+
+    # 4. Check drift in dropped columns (Warning, only for columns present in df)
+    drop_cfg = optional_cfg.get("drop", {})
+
+    non_null_drops = sorted(
+        col for col in drop_cfg.get("all_null", [])
+        if col in df_cols and not df[col].isna().all()
+    )
+    if non_null_drops:
+        warnings_list.append(
+            f"drop.all_null no longer 100% null ({len(non_null_drops)}): {non_null_drops}"
+        )
+
+    non_const_drops = sorted(
+        col for col in drop_cfg.get("constant", [])
+        if col in df_cols and df[col].nunique() != 1
+    )
+    if non_const_drops:
+        warnings_list.append(
+            f"drop.constant no longer constant ({len(non_const_drops)}): {non_const_drops}"
+        )
+
+    # 5. Emit a single multi-line warning summary and return report
+    if warnings_list:
+        summary = (
+            f"L1 schema validation passed with {len(warnings_list)} warning(s):\n"
+            + "\n".join(f"  - {msg}" for msg in warnings_list)
+        )
+        warnings.warn(summary, UserWarning, stacklevel=2)
+
+    return {
+        "passed": True,
+        "warnings": warnings_list,
+    }
 
     
 
