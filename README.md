@@ -1,2 +1,41 @@
 # edinburgh-airbnb-linear-regression
-This repository is to carry out and practice industrial standard linear-regression task 
+
+This project practices an industrial-standard linear regression workflow on Edinburgh Airbnb listings, focusing on clean engineering and reproducibility.
+
+## Data Validation
+
+Data checks are split across pipeline stages so each stage has one clear job.
+
+### 1. Gate 1 — Raw Ingestion (`L1: Schema`)
+
+- **`configs/config.yaml` is our fixed input contract.** It groups columns into `required` and `optional` to define what we expect from incoming raw data.
+- **Structure only, not values.** L1 checks table structure, column names, primary key, and basic numeric types. It does **not** judge whether cell values are valid.
+- **Implemented checks (`src/airbnb_ols/data_io.py` -> `validate_config_schema`):**
+  - **Errors (fail fast):**
+    - Duplicate column names in `config.yaml` or the DataFrame.
+    - Missing `required` columns (e.g., `id`, `price`, core features).
+    - Null or duplicate values in the primary key (`id`).
+    - Non-numeric base dtypes in `numeric_continuous` or `numeric_discrete`.
+  - **Warnings (report drift, don't stop):**
+    - Missing `optional` columns (e.g., `description`).
+    - Extra columns not listed in `config.yaml` (e.g., `weather`).
+    - Drift in dropped columns (`drop.all_null` is no longer 100% null, or `drop.constant` is no longer constant).
+  - Returns `{"passed": True, "warnings": [...]}` and emits one grouped warning summary if any drift is found.
+
+### 2. Cleaning & Parsing
+
+- Converts raw fields into clean types and handles missing or dirty rows.
+- Each parser fails fast if a raw format changes unexpectedly (e.g., `"t"/"f"` suddenly becomes `"yes"/"no"`).
+
+### 3. Gate 2 — Post-Cleaning (`L2: Domain` + `L3: Logic`)
+
+- Hard checks on cleaned data before feature engineering:
+  - **L2 (Domain & Range):** valid value sets, numeric bounds, and non-negative integer counts (e.g., Edinburgh coordinates, review scores in `1-5`).
+  - **L3 (Cross-Column Logic):** rules across columns (e.g., `minimum_nights <= maximum_nights`, `first_review <= last_review`).
+
+### 4. Gate 3 — Pre-Modeling (`OLS Matrix`)
+
+- Hard checks right before fitting OLS:
+  - No target leakage columns in `X`.
+  - No `NaN` or `inf` values.
+  - Pure numeric matrix, with no zero-variance or perfectly collinear features.
