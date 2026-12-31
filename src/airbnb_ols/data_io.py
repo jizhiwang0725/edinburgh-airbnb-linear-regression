@@ -1,15 +1,37 @@
-import pandas as pd 
 from collections import Counter
+from pathlib import Path
 import warnings
+import pandas as pd
 
-def load_raw_listings(path) -> pd.DataFrame:
+
+def load_raw_listings(path: str | Path) -> pd.DataFrame:
+    """Load raw listings CSV (including .csv.gz) into a DataFrame.
+
+    Args:
+        path: File path to the raw listings CSV file.
+
+    Returns:
+        Raw listings DataFrame.
+
+    Raises:
+        ValueError: If the loaded table has 0 rows.
+    """
     df = pd.read_csv(path)
     if len(df) == 0:
         raise ValueError ("The table is empty!")
     
     return df 
 
-def build_data_audit_table(df):
+def build_data_audit_table(df: pd.DataFrame) -> pd.DataFrame:
+    """Build a per-column summary table for quick EDA and data auditing.
+
+    Args:
+        df: Input DataFrame to audit.
+
+    Returns:
+        DataFrame with one row per column, containing: column, dtype, count,
+        missing_count, missing_pct, n_unique, sample, min, median, and max.
+    """
     rows = []
     for col in df.columns:
         s = df[col]
@@ -51,7 +73,18 @@ def build_data_audit_table(df):
     return pd.DataFrame(rows)
 
 
-def _flatten_columns(node) -> list[str]:
+def _flatten_columns(node: str | list | dict) -> list[str]:
+    """Recursively flatten a nested column config node into a list of column names.
+
+    Args:
+        node: A column name string, list, or nested dict from config.yaml.
+
+    Returns:
+        Flat list of column name strings.
+
+    Raises:
+        TypeError: If an unsupported type is encountered inside the config node.
+    """
     if isinstance(node, str):
         return [node]
     if isinstance(node, list):
@@ -69,6 +102,19 @@ def _flatten_columns(node) -> list[str]:
 
 
 def validate_config_schema(df: pd.DataFrame, cfg: dict) -> dict:
+    """Run Gate 1 (L1: Schema) validation on a raw DataFrame against config.yaml.
+
+    Args:
+        df: Raw listings DataFrame to validate.
+        cfg: Parsed configuration dictionary loaded from configs/config.yaml.
+
+    Returns:
+        Validation report dict: {"passed": True, "warnings": list[str]}.
+
+    Raises:
+        ValueError: On critical schema errors (duplicate columns, missing
+            required columns, invalid primary key, or non-numeric base dtypes).
+    """
     required_cfg = cfg["columns"]["required"]
     optional_cfg = cfg["columns"]["optional"]
 
