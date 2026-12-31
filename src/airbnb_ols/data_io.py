@@ -48,7 +48,7 @@ def build_data_audit_table(df: pd.DataFrame) -> pd.DataFrame:
         non_null = s.dropna()
         if not non_null.empty: 
             row.update({
-                "sample": str(non_null.iloc[0])[:50]
+                "sample": str(non_null.iloc[0])[:30]
             })
         else: 
             row.update({
@@ -57,9 +57,9 @@ def build_data_audit_table(df: pd.DataFrame) -> pd.DataFrame:
 
         if pd.api.types.is_numeric_dtype(s):
             row.update({
-                "min": s.min(),
-                "median": s.median(), 
-                "max": s.max()        
+                "min": round(s.min(), 2),
+                "median": round(s.median(), 2), 
+                "max": round(s.max(), 2)        
             })
         else: 
             row.update({
