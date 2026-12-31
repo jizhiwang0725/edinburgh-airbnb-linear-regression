@@ -17,6 +17,7 @@ def build_data_audit_table(df):
         row.update({
             "column": col, 
             "dtype": str(s.dtype), 
+            "count": s.count(),
             "missing_count": s.isna().sum(),
             "missing_pct": round(s.isna().mean() * 100, 2),
             "n_unique":  s.nunique(), 
