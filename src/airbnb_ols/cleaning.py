@@ -3,26 +3,29 @@ import numpy as np
 from airbnb_ols.data_io import _flatten_columns
 import json 
 
-# 1. Drop columns 
-def drop_unused_columns(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
-    """Drop irrelevant, leakage, and free-text columns defined in config.
+# 1. Keep Columns
+def keep_columns(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
+    """Keep only whitelisted columns (required + optional.datetime) defined in config.
+
+    Using a whitelist ensures unknown extra columns in future snapshots (e.g., new
+    leakage columns not listed in config.yaml) are excluded automatically.
 
     Args:
         df: Raw listings DataFrame.
         cfg: Parsed configuration dictionary loaded from configs/config.yaml.
 
     Returns:
-        DataFrame with unused optional columns removed.
+        Copy of DataFrame containing only whitelisted columns present in df.
     """
-    optional_cfg = cfg["columns"]["optional"]
-
-    cols_to_drop = (
-        _flatten_columns(optional_cfg.get("drop", {}))
-        + _flatten_columns(optional_cfg.get("leakage", []))
-        + _flatten_columns(optional_cfg.get("free_text", []))
+    required_cols = _flatten_columns(cfg["columns"]["required"])
+    datetime_cols = _flatten_columns(
+        cfg["columns"].get("optional", {}).get("datetime", [])
     )
 
-    return df.drop(columns=cols_to_drop, errors="ignore")
+    cols_to_keep = required_cols + datetime_cols
+    existing_keep = [col for col in cols_to_keep if col in df.columns]
+
+    return df[existing_keep].copy()
 
 # 2. Parsing 
 def parse_price(df: pd.DataFrame, target_col: str = "price") -> pd.DataFrame:
@@ -259,8 +262,8 @@ def clean_listings(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     """
     target_col = cfg["columns"]["required"]["target"]
 
-    # Drop unused columns
-    out = drop_unused_columns(df, cfg)
+    # Keep whitelisted columns (required + optional.datetime)
+    out = keep_columns(df, cfg)
     # Parsing
     out = parse_price(out, target_col=target_col)
     out = parse_booleans(out)
