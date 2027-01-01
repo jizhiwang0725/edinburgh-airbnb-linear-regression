@@ -38,9 +38,19 @@ Data checks are split across pipeline stages so each stage has one clear job.
 
 ### 3. Gate 2 — Post-Cleaning (`L2: Domain` + `L3: Logic`)
 
-- Hard checks on cleaned data before feature engineering:
-  - **L2 (Domain & Range):** valid value sets, numeric bounds, and non-negative integer counts (e.g., Edinburgh coordinates, review scores in `1-5`).
-  - **L3 (Cross-Column Logic):** rules across columns (e.g., `minimum_nights <= maximum_nights`, `first_review <= last_review`).
+- Hard data contract on cleaned data before feature engineering (statistical outliers like luxury listings are left to EDA/OLS diagnostics, not blocked here).
+- **Implemented checks (`src/airbnb_ols/validation.py` -> `validate_cleaned_listings`):**
+  - **L2 — Domain & Range (`validate_domain_rules`, config-driven via `configs/config.yaml` `validation:`):**
+    - Ensures leakage and raw semi-structured columns (`bathrooms_text`, `amenities`, `license`) are removed.
+    - Target `price` has no nulls and is strictly `> 0`.
+    - Raw boolean and derived binary flags (`is_shared_bath`, `has_license`, `has_reviews`) only contain `0/1` (preserving `NaN`).
+    - Numeric bounds: Edinburgh coordinates, `review_scores_*` in `[1.0, 5.0]`, `availability_*` within window caps, and capacity/count minimums.
+    - All `numeric_discrete` columns contain non-negative integers (allowing `NaN`).
+  - **L3 — Cross-Column Logic (`validate_cross_column_rules`):**
+    - Ordering invariants: `minimum_nights <= maximum_nights`, `availability_30 <= 60 <= 90 <= 365`, `reviews_l30d <= ltm <= total`, `first_review <= last_review`, and `price_quote_checkin_date < price_quote_checkout_date`.
+    - Consistency: `has_reviews == (number_of_reviews > 0)`.
+    - Sum constraint: room-type host listing counts `<= calculated_host_listings_count`.
+  - Aggregates all L2 and L3 errors into one `ValueError`, or returns `{"passed": True}`.
 
 ### 4. Gate 3 — Pre-Modeling (`OLS Matrix`)
 
