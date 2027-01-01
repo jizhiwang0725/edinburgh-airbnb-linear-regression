@@ -27,7 +27,7 @@ Data checks are split across pipeline stages so each stage has one clear job.
 - Converts raw fields into clean types and handles deterministic missingness without statistical transforms (no log transform, scaling, or median imputation yet, to avoid data leakage before train/test split).
 - Each parser fails fast if a raw format changes unexpectedly (e.g., `"$"` currency changes or `"t"/"f"` becomes `"yes"/"no"`).
 - **Implemented pipeline (`src/airbnb_ols/cleaning.py` -> `clean_listings`):**
-  - **Drop columns (`drop_unused_columns`):** removes `optional.drop`, `optional.leakage`, and `optional.free_text` (ignores missing optional columns).
+  - **Keep columns (`keep_columns`):** whitelists `required` and `optional.datetime` columns so dropped, leakage, free-text, and any unknown extra columns are excluded automatically.
   - **Parse fields:**
     - `parse_price`: strips `$` and `,` into `float`.
     - `parse_booleans`: encodes `"t"/"f"` flags and `source` (`"previous scrape"` vs `NaN`) into `0/1`.
