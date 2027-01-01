@@ -151,3 +151,26 @@ columns:
         - host_profile_url
         - host_name
         - host_picture_url
+
+# ==============================================================================
+# Gate 2 Validation Rules (L2: Domain & Range)
+# ==============================================================================
+validation:
+  derived_binary_cols:
+    - is_shared_bath
+    - has_license
+    - has_reviews
+
+  bounds:
+    latitude: [55.80, 56.05]
+    longitude: [-3.55, -3.00]
+    review_scores: [1.0, 5.0] # applied to all review_scores_* columns
+    availability_30: [0, 30]
+    availability_60: [0, 60]
+    availability_90: [0, 90]
+    availability_365: [0, 365]
+    accommodates: [1, null]
+    beds: [1, null]
+    bedrooms: [0, null]
+    bathrooms: [0, null]
+    amenities_count: [0, null]
