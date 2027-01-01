@@ -4,8 +4,8 @@ import pytest
 
 from airbnb_ols.cleaning import (
     drop_invalid_target_row,
-    drop_unused_columns,
     handle_deterministic_missingness,
+    keep_columns,
     parse_booleans,
     parse_datetimes,
     parse_price,
@@ -13,29 +13,36 @@ from airbnb_ols.cleaning import (
 )
 
 
-# 1. drop_unused_columns
-def test_drop_unused_columns_removes_configured_and_ignores_missing():
+# 1. keep_columns (whitelist)
+def test_keep_columns_whitelists_required_and_datetime_and_excludes_unknown():
     cfg = {
         "columns": {
+            "required": {
+                "id": "id",
+                "target": "price",
+            },
             "optional": {
-                "drop": {"all_null": ["empty_col", "not_in_df"]},
+                "datetime": ["first_review", "not_in_df"],
+                "drop": {"all_null": ["empty_col"]},
                 "leakage": ["price_quote_raw"],
                 "free_text": ["description"],
-            }
+            },
         }
     }
     df = pd.DataFrame(
         {
             "id": [1],
             "price": ["$100.00"],
+            "first_review": ["2025-01-01"],
             "empty_col": [None],
             "price_quote_raw": ["$100"],
             "description": ["Nice flat"],
+            "unknown_leakage": [999],
         }
     )
 
-    out = drop_unused_columns(df, cfg)
-    assert list(out.columns) == ["id", "price"]
+    out = keep_columns(df, cfg)
+    assert list(out.columns) == ["id", "price", "first_review"]
 
 
 # 2. parse_price
